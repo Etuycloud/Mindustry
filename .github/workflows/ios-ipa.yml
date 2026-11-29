@@ -54,6 +54,19 @@ jobs:
           xcode-select -p
           xcodebuild -version
 
+      - name: Fetch MetalANGLEKit framework into local Arc
+        # backend-robovm does not ship MetalANGLEKit.framework; it is produced by
+        # Arc's extractMetalANGLEKit task (downloads libgdx MetalANGLEKit v1.2.1).
+        # Without it the RoboVM linker fails: ld: framework 'MetalANGLEKit' not found
+        run: |
+          cd ../Arc
+          ./gradlew --no-daemon :backends:backend-robovm:extractMetalANGLEKit \
+            -x :backends:backend-robovm:compileJava \
+            -x :backends:backend-robovm:compileKotlin 2>/dev/null || \
+          ./gradlew --no-daemon :backends:backend-robovm:extractMetalANGLEKit
+          echo "--- framework present? ---"
+          ls -la backends/backend-robovm/res/META-INF/robovm/ios/libs/ || true
+
       - name: Build IPA (arm64 device, RoboVM)
         # ios/build.gradle hardcodes iosSkipSigning = false, but the RoboVM
         # Gradle extension exposes it as the property "robovm.iosSkipSigning".
