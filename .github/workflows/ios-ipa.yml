@@ -1,0 +1,86 @@
+name: Build Mindustry iOS .ipa
+
+# Purpose: build Anuken/Mindustry's ios module (RoboVM, arm64) into an .ipa,
+# because the original build machine is Windows (RoboVM needs macOS + Xcode).
+#
+# SETUP (one time):
+#   1. Fork https://github.com/Anuken/Mindustry  (keep it PUBLIC: macOS runners
+#      are only available to public repos on the free plan).
+#   2. In the fork, create the file  .github/workflows/ios-ipa.yml
+#      and paste this whole file into it.
+#   3. Commit. Go to Actions -> "Build Mindustry iOS .ipa" -> Run workflow.
+#   4. When it finishes, download the artifact  Mindustry-ios-ipa.zip
+#      and unzip it. The .ipa is inside.
+#
+# NOTE: without an Apple developer certificate the .ipa is UNSIGNED and
+# cannot be installed on a stock iPhone (iOS rejects unsigned binaries).
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_signing:
+        description: 'Skip Apple code signing (unsigned .ipa)'
+        type: boolean
+        default: true
+  push:
+    branches: [ ios-build ]
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-14          # Apple Silicon, Xcode 15.x preinstalled
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout Mindustry source
+        uses: actions/checkout@v4
+
+      - name: Clone Arc next to Mindustry (sibling, not in-tree)
+        run: git clone --depth=1 --branch=master https://github.com/Anuken/Arc ../Arc
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Select Xcode (prefer 15.4, fall back to whatever is installed)
+        run: |
+          if [ -d /Applications/Xcode_15.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.4.app
+          else
+            echo "Xcode_15.4.app not found, using default:"
+            xcode-select -p || true
+          fi
+          xcodebuild -version || true
+
+      - name: Build IPA (arm64 device, RoboVM)
+        # ios/build.gradle hardcodes iosSkipSigning = false, but the RoboVM
+        # Gradle extension exposes it as the property "robovm.iosSkipSigning".
+        run: |
+          ./gradlew --no-daemon ios:createIPA \
+            -Probovm.iosSkipSigning=${{ inputs.skip_signing }} \
+            -PnoLocalArc \
+            --stacktrace
+
+      - name: Collect IPA
+        if: always()
+        run: |
+          find . -name '*.ipa' -print || true
+          mkdir -p out
+          find . -name '*.ipa' -size +1M -exec cp {} out/ \; || true
+          ls -lah out/ || true
+
+      - name: Upload IPA artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mindustry-ios-ipa
+          path: out/*.ipa
+          if-no-files-found: warn
+          retention-days: 14
