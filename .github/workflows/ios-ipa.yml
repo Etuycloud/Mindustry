@@ -76,9 +76,13 @@ jobs:
           ./gradlew --no-daemon --continue :arc-core:jnigenBuildAllIOS || true
           echo "--- arc natives output ---"
           ls -la arc-core/build/natives/ || true
-          find arc-core/build/natives -maxdepth 3 -name '*.xcframework' -o -maxdepth 3 -name 'arc.framework' 2>/dev/null || true
-          echo "--- available jnigen ios tasks ---"
-          ./gradlew --no-daemon :arc-core:tasks --all 2>/dev/null | grep -i -E 'jnigen.*(ios|IOS)' | head -20 || true
+          echo "--- place arc.xcframework where RoboVM finds it ---"
+          DEST=backends/backend-robovm/res/META-INF/robovm/ios/libs
+          mkdir -p "$DEST"
+          rm -rf "$DEST/arc.xcframework"
+          cp -R arc-core/build/natives/arc.xcframework "$DEST/arc.xcframework"
+          ls -la "$DEST/"
+          ls -la "$DEST/arc.xcframework/ios-arm64/" || true
 
       - name: Build IPA (arm64 device, RoboVM)
         # ios/build.gradle hardcodes iosSkipSigning = false, but the RoboVM
