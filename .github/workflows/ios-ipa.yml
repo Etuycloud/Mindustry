@@ -73,10 +73,12 @@ jobs:
         # Without it the RoboVM linker fails: ld: framework 'arc' not found
         run: |
           cd ../Arc
-          ./gradlew --no-daemon :arc-core:jnigenPackageAllIOS
-          echo "--- locate arc.framework ---"
-          find . -name 'arc.framework' -maxdepth 8 -print || true
-          find . -path '*natives*' -name '*.framework' -maxdepth 8 -print || true
+          ./gradlew --no-daemon --continue :arc-core:jnigenBuildAllIOS || true
+          echo "--- arc natives output ---"
+          ls -la arc-core/build/natives/ || true
+          find arc-core/build/natives -maxdepth 3 -name '*.xcframework' -o -maxdepth 3 -name 'arc.framework' 2>/dev/null || true
+          echo "--- available jnigen ios tasks ---"
+          ./gradlew --no-daemon :arc-core:tasks --all 2>/dev/null | grep -i -E 'jnigen.*(ios|IOS)' | head -20 || true
 
       - name: Build IPA (arm64 device, RoboVM)
         # ios/build.gradle hardcodes iosSkipSigning = false, but the RoboVM
