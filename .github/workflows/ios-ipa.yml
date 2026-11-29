@@ -67,6 +67,17 @@ jobs:
           echo "--- framework present? ---"
           ls -la backends/backend-robovm/res/META-INF/robovm/ios/libs/ || true
 
+      - name: Build arc.framework for iOS (jnigen)
+        # Arc's own CI never builds iOS natives; arc.framework is gitignored and
+        # produced by jnigen's addIOS targets (arc-core csrc/iosgl).
+        # Without it the RoboVM linker fails: ld: framework 'arc' not found
+        run: |
+          cd ../Arc
+          ./gradlew --no-daemon :arc-core:jnigenPackageAllIOS
+          echo "--- locate arc.framework ---"
+          find . -name 'arc.framework' -maxdepth 8 -print || true
+          find . -path '*natives*' -name '*.framework' -maxdepth 8 -print || true
+
       - name: Build IPA (arm64 device, RoboVM)
         # ios/build.gradle hardcodes iosSkipSigning = false, but the RoboVM
         # Gradle extension exposes it as the property "robovm.iosSkipSigning".
