@@ -1,19 +1,12 @@
 name: Build Mindustry iOS .ipa
 
-# Purpose: build Anuken/Mindustry's ios module (RoboVM, arm64) into an .ipa,
-# because the original build machine is Windows (RoboVM needs macOS + Xcode).
+# Builds Anuken/Mindustry's ios module (RoboVM 2.3.26, arm64) into an .ipa.
 #
-# SETUP (one time):
-#   1. Fork https://github.com/Anuken/Mindustry  (keep it PUBLIC: macOS runners
-#      are only available to public repos on the free plan).
-#   2. In the fork, create the file  .github/workflows/ios-ipa.yml
-#      and paste this whole file into it.
-#   3. Commit. Go to Actions -> "Build Mindustry iOS .ipa" -> Run workflow.
-#   4. When it finishes, download the artifact  Mindustry-ios-ipa.zip
-#      and unzip it. The .ipa is inside.
-#
-# NOTE: without an Apple developer certificate the .ipa is UNSIGNED and
-# cannot be installed on a stock iPhone (iOS rejects unsigned binaries).
+# Runner notes:
+#  - macOS 14 images were retired by GitHub on 2026-11-02.
+#  - macos-latest now maps to macOS 26 with Xcode 26 only; RoboVM 2.3.26
+#    does not link against the iOS 26 SDK.
+#  - macos-15 ships Xcode 16.x, which is the oldest usable image.
 
 on:
   workflow_dispatch:
@@ -30,7 +23,7 @@ permissions:
 
 jobs:
   ipa:
-    runs-on: macos-latest          # Apple Silicon, Xcode 15.x preinstalled
+    runs-on: macos-15
     timeout-minutes: 150
 
     steps:
@@ -49,15 +42,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Select Xcode (prefer 15.4, fall back to whatever is installed)
+      - name: Select oldest available Xcode
         run: |
-          if [ -d /Applications/Xcode_15.4.app ]; then
-            sudo xcode-select -s /Applications/Xcode_15.4.app
-          else
-            echo "Xcode_15.4.app not found, using default:"
-            xcode-select -p || true
+          echo "Available Xcode apps:"
+          ls -d /Applications/Xcode*.app || true
+          OLDEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | head -n1)
+          if [ -n "$OLDEST" ]; then
+            echo "Selecting: $OLDEST"
+            sudo xcode-select -s "$OLDEST"
           fi
-          xcodebuild -version || true
+          xcode-select -p
+          xcodebuild -version
 
       - name: Build IPA (arm64 device, RoboVM)
         # ios/build.gradle hardcodes iosSkipSigning = false, but the RoboVM
@@ -65,7 +60,6 @@ jobs:
         run: |
           ./gradlew --no-daemon ios:createIPA \
             -Probovm.iosSkipSigning=${{ inputs.skip_signing }} \
-            -PnoLocalArc \
             --stacktrace
 
       - name: Collect IPA
